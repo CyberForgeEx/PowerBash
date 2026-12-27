@@ -1,0 +1,27 @@
+name: Bash Script Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint and test script.sh
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Syntax check
+        run: bash -n script.sh tests/test_script.sh
+
+      - name: ShellCheck
+        run: shellcheck -S warning -x script.sh tests/test_script.sh
+
+      - name: Run test suite
+        run: bash tests/test_script.sh
