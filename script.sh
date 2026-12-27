@@ -841,22 +841,38 @@ backup_files() {
 
     local timestamp
     timestamp=$(date +%Y%m%d_%H%M%S)
+    local auto_name=0
     if [[ -z "$target" ]]; then
+        auto_name=1
         target="${dest_dir}/backup_${timestamp}.zip"
+        # Avoid colliding with a backup created in the same second
+        local suffix=1
+        while [[ -e "$target" ]]; do
+            target="${dest_dir}/backup_${timestamp}_${suffix}.zip"
+            suffix=$((suffix + 1))
+        done
     fi
 
-    if [[ -e "$target" && "$PB_YES" -ne 1 ]]; then
-        write_log "Backup already exists: $target (use --yes to overwrite)" ERROR
-        return 1
-    fi
+    local target_exists=0
+    [[ -e "$target" ]] && target_exists=1
 
     if (( PB_DRY_RUN == 1 )); then
         write_log "Dry run: would create backup $target from $source_abs" INFO
+        if (( target_exists == 1 && auto_name == 0 )); then
+            write_log "Dry run: $target already exists and would require --yes to overwrite" WARNING
+        fi
         if (( PB_JSON == 1 )); then
-            emit_json "$(printf '{"dry_run":true,"source":"%s","destination":"%s"}' \
-                "$(json_escape "$source_abs")" "$(json_escape "$target")")"
+            local exists_json="false"
+            (( target_exists == 1 )) && exists_json="true"
+            emit_json "$(printf '{"dry_run":true,"source":"%s","destination":"%s","exists":%s}' \
+                "$(json_escape "$source_abs")" "$(json_escape "$target")" "$exists_json")"
         fi
         return 0
+    fi
+
+    if (( target_exists == 1 && PB_YES != 1 )); then
+        write_log "Backup already exists: $target (use --yes to overwrite)" ERROR
+        return 1
     fi
 
     if [[ ! -d "$dest_dir" ]]; then
