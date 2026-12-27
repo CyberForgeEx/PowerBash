@@ -1,0 +1,11 @@
+# Runtime logs created by script.sh and script.ps1
+Logs/
+
+# Temporary backup artifacts
+*.tmp
+*.zip
+*.zip.sha256
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
