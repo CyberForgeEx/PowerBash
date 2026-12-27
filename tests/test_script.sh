@@ -639,33 +639,70 @@ EOF
 # Unit tests: kill process (spawned helper process, exact name)
 # ---------------------------------------------------------------------------
 
-test_kill_process_cancel_and_force() {
-    PROC_ROOT="/proc"
+spawn_named_process() {
+    # Start a long-running process whose /proc/<pid>/stat comm is exactly $1.
+    # Prints the PID on success; returns 1 if no reliable method is available.
+    local name="$1"
+    local secs="${2:-60}"
     local dir="$WORK_DIR/kill_test"
     mkdir -p "$dir"
+
+    # Method 1: copy the sleep binary under the requested name.
+    # Verify it actually stays alive (multi-call binaries may exit when argv[0]
+    # is not a known applet).
     local sleep_bin=""
-    sleep_bin=$(command -v sleep) || return 0
-    cp "$sleep_bin" "$dir/pbkilltest"
-    chmod +x "$dir/pbkilltest"
-    "$dir/pbkilltest" 60 &
-    local bg=$!
-    sleep 0.3
+    sleep_bin=$(command -v sleep) || sleep_bin=""
+    if [[ -n "$sleep_bin" ]]; then
+        cp "$sleep_bin" "$dir/$name" 2>/dev/null || true
+        chmod +x "$dir/$name" 2>/dev/null || true
+        "$dir/$name" "$secs" >/dev/null 2>&1 &
+        local bg1=$!
+        sleep 0.3
+        if kill -0 "$bg1" 2>/dev/null; then
+            printf '%s' "$bg1"
+            return 0
+        fi
+        wait "$bg1" 2>/dev/null || true
+        rm -f "$dir/$name" 2>/dev/null || true
+    fi
+
+    # Method 2 (Linux): use Python prctl(PR_SET_NAME) to set the process name.
+    local py=""
+    py=$(find_python 2>/dev/null) || py=""
+    if [[ -n "$py" ]]; then
+        "$py" -c 'import ctypes, sys, time
+name = sys.argv[1].encode()[:15]
+try:
+    libc = ctypes.CDLL("libc.so.6")
+    if libc.prctl(15, ctypes.c_char_p(name), 0, 0, 0) != 0:
+        sys.exit(1)
+except Exception:
+    sys.exit(1)
+time.sleep(float(sys.argv[2]))' "$name" "$secs" >/dev/null 2>&1 &
+        local bg2=$!
+        sleep 0.4
+        if kill -0 "$bg2" 2>/dev/null; then
+            printf '%s' "$bg2"
+            return 0
+        fi
+        wait "$bg2" 2>/dev/null || true
+    fi
+
+    return 1
+}
+
+test_kill_process_cancel_and_force() {
+    PROC_ROOT="/proc"
+    local bg=""
+    bg=$(spawn_named_process pbkilltest 60) || {
+        printf 'skip test_kill_process_cancel_and_force: cannot spawn named helper process\n'
+        return 0
+    }
 
     # Cancel on "n" keeps process alive
     PB_YES=0
     local out="" rc=0
     out=$(echo "n" | kill_process pbkilltest 2>&1) || rc=$?
-    if [[ "$out" != *Cancelled* ]]; then
-        printf 'DEBUG kill output: [%s]\n' "$out" >&2
-        printf 'DEBUG bg=%s alive=%s\n' "$bg" "$(
-            if kill -0 "$bg" 2>/dev/null; then echo yes; else echo no; fi
-        )" >&2
-        if command -v pgrep >/dev/null 2>&1; then
-            printf 'DEBUG pgrep exact: [%s]\n' "$(pgrep -x -- pbkilltest 2>&1)" >&2
-        fi
-        ps -eo pid,comm 2>/dev/null | grep -i pbkill | head -n 5 >&2 || true
-        ls -l "$dir" >&2 || true
-    fi
     assert_rc 1 "$rc" "cancel rc"
     assert_contains "$out" "Cancelled" "cancel message"
     if kill -0 "$bg" 2>/dev/null; then pass; else fail "process died on cancel"; fi
@@ -678,7 +715,12 @@ test_kill_process_cancel_and_force() {
     assert_rc 0 "$rc" "kill rc"
     assert_contains "$out" "Terminated process" "kill message"
     sleep 0.2
-    if kill -0 "$bg" 2>/dev/null; then fail "process still alive"; else pass; fi
+    if kill -0 "$bg" 2>/dev/null; then
+        fail "process still alive"
+        kill -KILL "$bg" 2>/dev/null || true
+    else
+        pass
+    fi
     wait "$bg" 2>/dev/null || true
 }
 
