@@ -93,7 +93,7 @@ function Remove-OldPBLog {
     }
 }
 
-function Write-Log {
+function Write-PBLog {
     param (
         [string]$Message,
         [string]$LogLevel = 'INFO'
@@ -185,7 +185,7 @@ function Read-PBInput {
 }
 
 function Invoke-EOFMessaging {
-    Write-Log -Message 'Input closed. Exiting.' -LogLevel 'INFO'
+    Write-PBLog -Message 'Input closed. Exiting.' -LogLevel 'INFO'
 }
 
 # ---------------------------------------------------------------------------
@@ -303,11 +303,11 @@ function Stop-ProcessByName {
         [switch]$Force
     )
     if ([string]::IsNullOrWhiteSpace($ProcessName)) {
-        Write-Log -Message 'Process name cannot be empty' -LogLevel 'ERROR'
+        Write-PBLog -Message 'Process name cannot be empty' -LogLevel 'ERROR'
         return 1
     }
     if ($ProcessName -match '[\\/]' -or $ProcessName.Length -gt 128) {
-        Write-Log -Message "Invalid process name: $ProcessName" -LogLevel 'ERROR'
+        Write-PBLog -Message "Invalid process name: $ProcessName" -LogLevel 'ERROR'
         return 1
     }
 
@@ -323,7 +323,7 @@ function Stop-ProcessByName {
         $processes = @()
     }
     if ($processes.Count -eq 0) {
-        Write-Log -Message "No process found with exact name: $ProcessName" -LogLevel 'ERROR'
+        Write-PBLog -Message "No process found with exact name: $ProcessName" -LogLevel 'ERROR'
         return 1
     }
 
@@ -337,12 +337,12 @@ function Stop-ProcessByName {
     }
 
     if ($targets.Count -eq 0) {
-        Write-Log -Message "No process found with exact name: $ProcessName (own process and parent excluded)" -LogLevel 'ERROR'
+        Write-PBLog -Message "No process found with exact name: $ProcessName (own process and parent excluded)" -LogLevel 'ERROR'
         return 1
     }
 
     foreach ($proc in $targets) {
-        Write-Log -Message "Found process: $($proc.ProcessName) (PID: $($proc.Id))" -LogLevel 'INFO'
+        Write-PBLog -Message "Found process: $($proc.ProcessName) (PID: $($proc.Id))" -LogLevel 'INFO'
     }
 
     if (-not ($Force -or $script:AssumeYes)) {
@@ -352,7 +352,7 @@ function Stop-ProcessByName {
             return 1
         }
         if ($answer -notmatch '^(?i)y(es)?$') {
-            Write-Log -Message 'Cancelled.' -LogLevel 'INFO'
+            Write-PBLog -Message 'Cancelled.' -LogLevel 'INFO'
             return 1
         }
     }
@@ -363,10 +363,10 @@ function Stop-ProcessByName {
         $procLabel = $proc.ProcessName
         try {
             Stop-Process -Id $procId -Force -ErrorAction Stop
-            Write-Log -Message "Terminated process: $procLabel (PID: $procId)" -LogLevel 'SUCCESS'
+            Write-PBLog -Message "Terminated process: $procLabel (PID: $procId)" -LogLevel 'SUCCESS'
         } catch {
             $message = $_.Exception.Message
-            Write-Log -Message "Could not terminate process: $procLabel (PID: $procId): $message" -LogLevel 'ERROR'
+            Write-PBLog -Message "Could not terminate process: $procLabel (PID: $procId): $message" -LogLevel 'ERROR'
             $failed = 1
         }
     }
@@ -404,24 +404,24 @@ function Get-CpuPercent {
 }
 
 function Get-SystemHealth {
-    Write-Log -Message 'Fetching system health information...' -LogLevel 'INFO'
+    Write-PBLog -Message 'Fetching system health information...' -LogLevel 'INFO'
     $cpu = Get-CpuPercent
     if ($null -eq $cpu) {
-        Write-Log -Message 'Unable to read CPU statistics' -LogLevel 'ERROR'
+        Write-PBLog -Message 'Unable to read CPU statistics' -LogLevel 'ERROR'
         return 1
     }
 
     try {
         $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
     } catch {
-        Write-Log -Message "Unable to read memory statistics: $($_.Exception.Message)" -LogLevel 'ERROR'
+        Write-PBLog -Message "Unable to read memory statistics: $($_.Exception.Message)" -LogLevel 'ERROR'
         return 1
     }
 
     $totalKb = [double]$os.TotalVisibleMemorySize
     $freeKb = [double]$os.FreePhysicalMemory
     if ($totalKb -le 0) {
-        Write-Log -Message 'Unable to read memory statistics' -LogLevel 'ERROR'
+        Write-PBLog -Message 'Unable to read memory statistics' -LogLevel 'ERROR'
         return 1
     }
     $usedKb = $totalKb - $freeKb
@@ -467,17 +467,17 @@ function Get-SystemHealth {
             uptime_seconds = [int]$uptimeSeconds
         })
     } else {
-        Write-Log -Message ("CPU Usage: {0}%" -f $cpu) -LogLevel 'SUCCESS'
-        Write-Log -Message ("Memory Usage: {0}% ({1} GB used of {2} GB)" -f $memPercent, $memUsedGb, $memTotalGb) -LogLevel 'SUCCESS'
+        Write-PBLog -Message ("CPU Usage: {0}%" -f $cpu) -LogLevel 'SUCCESS'
+        Write-PBLog -Message ("Memory Usage: {0}% ({1} GB used of {2} GB)" -f $memPercent, $memUsedGb, $memTotalGb) -LogLevel 'SUCCESS'
         if ($swapTotalGb -gt 0) {
-            Write-Log -Message ("Swap Usage: {0} GB used of {1} GB" -f $swapUsedGb, $swapTotalGb) -LogLevel 'SUCCESS'
+            Write-PBLog -Message ("Swap Usage: {0} GB used of {1} GB" -f $swapUsedGb, $swapTotalGb) -LogLevel 'SUCCESS'
         } else {
-            Write-Log -Message 'Swap: not configured' -LogLevel 'INFO'
+            Write-PBLog -Message 'Swap: not configured' -LogLevel 'INFO'
         }
         $days = [int][math]::Floor($uptimeSeconds / 86400)
         $hours = [int][math]::Floor(($uptimeSeconds % 86400) / 3600)
         $minutes = [int][math]::Floor(($uptimeSeconds % 3600) / 60)
-        Write-Log -Message ("Uptime: {0}d {1}h {2}m" -f $days, $hours, $minutes) -LogLevel 'SUCCESS'
+        Write-PBLog -Message ("Uptime: {0}d {1}h {2}m" -f $days, $hours, $minutes) -LogLevel 'SUCCESS'
     }
     return 0
 }
@@ -501,7 +501,7 @@ function Get-FreeSpace {
     param ([string]$DriveLetter = 'C:')
     $drive = ConvertTo-DriveLetter -Drive $DriveLetter
     if (-not $drive) {
-        Write-Log -Message "Invalid drive letter: $DriveLetter (expected e.g. C:)" -LogLevel 'ERROR'
+        Write-PBLog -Message "Invalid drive letter: $DriveLetter (expected e.g. C:)" -LogLevel 'ERROR'
         return 1
     }
 
@@ -510,11 +510,11 @@ function Get-FreeSpace {
     try {
         $disk = Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DeviceID='$safeDrive'" -ErrorAction Stop
     } catch {
-        Write-Log -Message "Error checking disk space: $($_.Exception.Message)" -LogLevel 'ERROR'
+        Write-PBLog -Message "Error checking disk space: $($_.Exception.Message)" -LogLevel 'ERROR'
         return 1
     }
     if ($null -eq $disk -or $null -eq $disk.Size -or [double]$disk.Size -le 0) {
-        Write-Log -Message "Drive not found: $drive" -LogLevel 'ERROR'
+        Write-PBLog -Message "Drive not found: $drive" -LogLevel 'ERROR'
         return 1
     }
 
@@ -538,9 +538,9 @@ function Get-FreeSpace {
             warning      = [bool]$warning
         })
     } else {
-        Write-Log -Message ("Drive {0} - Free Space: {1} GB / Total: {2} GB ({3}% used, {4}% free)" -f $drive, $freeGb, $totalGb, $usedPct, $freePct) -LogLevel 'SUCCESS'
+        Write-PBLog -Message ("Drive {0} - Free Space: {1} GB / Total: {2} GB ({3}% used, {4}% free)" -f $drive, $freeGb, $totalGb, $usedPct, $freePct) -LogLevel 'SUCCESS'
         if ($warning) {
-            Write-Log -Message ("Warning: Free space is below {0} GB!" -f $script:ThresholdGB) -LogLevel 'WARNING'
+            Write-PBLog -Message ("Warning: Free space is below {0} GB!" -f $script:ThresholdGB) -LogLevel 'WARNING'
         }
     }
     return 0
@@ -551,11 +551,11 @@ function Get-AllDiskSpace {
     try {
         $disks = @(Get-CimInstance -ClassName Win32_LogicalDisk -ErrorAction Stop | Where-Object { $_.Size -gt 0 })
     } catch {
-        Write-Log -Message "Error enumerating drives: $($_.Exception.Message)" -LogLevel 'ERROR'
+        Write-PBLog -Message "Error enumerating drives: $($_.Exception.Message)" -LogLevel 'ERROR'
         return 1
     }
     if ($disks.Count -eq 0) {
-        Write-Log -Message 'No drives found' -LogLevel 'ERROR'
+        Write-PBLog -Message 'No drives found' -LogLevel 'ERROR'
         return 1
     }
     $failed = 0
@@ -579,15 +579,15 @@ function Get-FileHashValue {
         [string]$ExpectedHash = ''
     )
     if ([string]::IsNullOrWhiteSpace($FilePath)) {
-        Write-Log -Message 'File path cannot be empty' -LogLevel 'ERROR'
+        Write-PBLog -Message 'File path cannot be empty' -LogLevel 'ERROR'
         return 1
     }
     if (-not (Test-Path -LiteralPath $FilePath)) {
-        Write-Log -Message "File not found: $FilePath" -LogLevel 'ERROR'
+        Write-PBLog -Message "File not found: $FilePath" -LogLevel 'ERROR'
         return 1
     }
     if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
-        Write-Log -Message "Not a regular file: $FilePath" -LogLevel 'ERROR'
+        Write-PBLog -Message "Not a regular file: $FilePath" -LogLevel 'ERROR'
         return 1
     }
 
@@ -598,7 +598,7 @@ function Get-FileHashValue {
         'md5'    { $label = 'MD5' }
         'sha512' { $label = 'SHA512' }
         default {
-            Write-Log -Message "Unsupported algorithm: $Algorithm (supported: sha256, sha1, md5, sha512)" -LogLevel 'ERROR'
+            Write-PBLog -Message "Unsupported algorithm: $Algorithm (supported: sha256, sha1, md5, sha512)" -LogLevel 'ERROR'
             return 2
         }
     }
@@ -606,7 +606,7 @@ function Get-FileHashValue {
     try {
         $hash = (Get-FileHash -LiteralPath $FilePath -Algorithm $label -ErrorAction Stop).Hash.ToLowerInvariant()
     } catch {
-        Write-Log -Message "Error calculating file hash: $($_.Exception.Message)" -LogLevel 'ERROR'
+        Write-PBLog -Message "Error calculating file hash: $($_.Exception.Message)" -LogLevel 'ERROR'
         return 1
     }
 
@@ -629,12 +629,12 @@ function Get-FileHashValue {
             status    = $status
         })
     } else {
-        Write-Log -Message "File: $FilePath" -LogLevel 'SUCCESS'
-        Write-Log -Message "${label} Hash: $hash" -LogLevel 'SUCCESS'
+        Write-PBLog -Message "File: $FilePath" -LogLevel 'SUCCESS'
+        Write-PBLog -Message "${label} Hash: $hash" -LogLevel 'SUCCESS'
         if ($status -eq 'match') {
-            Write-Log -Message 'Hash matches expected value' -LogLevel 'SUCCESS'
+            Write-PBLog -Message 'Hash matches expected value' -LogLevel 'SUCCESS'
         } elseif ($status -eq 'mismatch') {
-            Write-Log -Message "Hash mismatch: expected $ExpectedHash, got $hash" -LogLevel 'ERROR'
+            Write-PBLog -Message "Hash mismatch: expected $ExpectedHash, got $hash" -LogLevel 'ERROR'
         }
     }
 
@@ -713,7 +713,7 @@ function Remove-OldPBBackup {
             if (Test-Path -LiteralPath $checksum) {
                 Remove-Item -LiteralPath $checksum -Force -ErrorAction SilentlyContinue
             }
-            Write-Log -Message "Removed old backup: $($old.FullName)" -LogLevel 'INFO'
+            Write-PBLog -Message "Removed old backup: $($old.FullName)" -LogLevel 'INFO'
         } catch {
             # Best effort
             $null = $_
@@ -731,11 +731,11 @@ function Backup-File {
     )
 
     if ([string]::IsNullOrWhiteSpace($SourcePath)) {
-        Write-Log -Message 'Source path cannot be empty' -LogLevel 'ERROR'
+        Write-PBLog -Message 'Source path cannot be empty' -LogLevel 'ERROR'
         return 1
     }
     if (-not (Test-Path -LiteralPath $SourcePath)) {
-        Write-Log -Message "Source path does not exist: $SourcePath" -LogLevel 'ERROR'
+        Write-PBLog -Message "Source path does not exist: $SourcePath" -LogLevel 'ERROR'
         return 1
     }
 
@@ -743,21 +743,21 @@ function Backup-File {
     try {
         $resolved = (Resolve-Path -LiteralPath $SourcePath -ErrorAction Stop).ProviderPath
     } catch {
-        Write-Log -Message "Invalid source path: $SourcePath" -LogLevel 'ERROR'
+        Write-PBLog -Message "Invalid source path: $SourcePath" -LogLevel 'ERROR'
         return 1
     }
     $sourceFull = Remove-TrailingSeparator -PathValue ([System.IO.Path]::GetFullPath($resolved))
 
     $sourceRoot = [System.IO.Path]::GetPathRoot($sourceFull)
     if ($sourceFull -eq $sourceRoot -or $sourceFull -eq $sourceRoot.TrimEnd('\')) {
-        Write-Log -Message 'Refusing to back up the filesystem root' -LogLevel 'ERROR'
+        Write-PBLog -Message 'Refusing to back up the filesystem root' -LogLevel 'ERROR'
         return 1
     }
 
     $sourceParent = Split-Path -Parent $sourceFull
     $sourceBase = Split-Path -Leaf $sourceFull
     if (-not $sourceParent -or -not $sourceBase) {
-        Write-Log -Message "Invalid source path: $SourcePath" -LogLevel 'ERROR'
+        Write-PBLog -Message "Invalid source path: $SourcePath" -LogLevel 'ERROR'
         return 1
     }
 
@@ -780,13 +780,13 @@ function Backup-File {
 
     $destDirFull = Get-FullPathSafe -PathValue $destDir
     if (-not $destDirFull) {
-        Write-Log -Message "Invalid destination path: $destDir" -LogLevel 'ERROR'
+        Write-PBLog -Message "Invalid destination path: $destDir" -LogLevel 'ERROR'
         return 1
     }
     $destDirFull = Remove-TrailingSeparator -PathValue $destDirFull
 
     if (Test-PathInside -Child $destDirFull -Parent $sourceFull) {
-        Write-Log -Message "Destination must not be inside the source path: $destDirFull" -LogLevel 'ERROR'
+        Write-PBLog -Message "Destination must not be inside the source path: $destDirFull" -LogLevel 'ERROR'
         return 1
     }
 
@@ -795,13 +795,13 @@ function Backup-File {
     if ($target) {
         $targetFull = Get-FullPathSafe -PathValue $target
         if (-not $targetFull) {
-            Write-Log -Message "Invalid destination path: $target" -LogLevel 'ERROR'
+            Write-PBLog -Message "Invalid destination path: $target" -LogLevel 'ERROR'
             return 1
         }
         $target = $targetFull
         $destDirFull = Remove-TrailingSeparator -PathValue (Split-Path -Parent $target)
         if (Test-PathInside -Child $destDirFull -Parent $sourceFull) {
-            Write-Log -Message "Destination must not be inside the source path: $destDirFull" -LogLevel 'ERROR'
+            Write-PBLog -Message "Destination must not be inside the source path: $destDirFull" -LogLevel 'ERROR'
             return 1
         }
     } else {
@@ -817,9 +817,9 @@ function Backup-File {
     $targetExists = Test-Path -LiteralPath $target
 
     if ($script:DryRun) {
-        Write-Log -Message "Dry run: would create backup $target from $sourceFull" -LogLevel 'INFO'
+        Write-PBLog -Message "Dry run: would create backup $target from $sourceFull" -LogLevel 'INFO'
         if ($targetExists -and -not $autoName) {
-            Write-Log -Message "Dry run: $target already exists and would require --yes to overwrite" -LogLevel 'WARNING'
+            Write-PBLog -Message "Dry run: $target already exists and would require --yes to overwrite" -LogLevel 'WARNING'
         }
         if ($script:JsonMode) {
             Write-PBJson -Data ([ordered]@{
@@ -833,7 +833,7 @@ function Backup-File {
     }
 
     if ($targetExists -and -not ($Force -or $script:AssumeYes)) {
-        Write-Log -Message "Backup already exists: $target (use --yes to overwrite)" -LogLevel 'ERROR'
+        Write-PBLog -Message "Backup already exists: $target (use --yes to overwrite)" -LogLevel 'ERROR'
         return 1
     }
 
@@ -841,7 +841,7 @@ function Backup-File {
         try {
             New-Item -ItemType Directory -Path $destDirFull -Force -ErrorAction Stop | Out-Null
         } catch {
-            Write-Log -Message "Could not create backup directory: $destDirFull" -LogLevel 'ERROR'
+            Write-PBLog -Message "Could not create backup directory: $destDirFull" -LogLevel 'ERROR'
             return 1
         }
     }
@@ -878,7 +878,7 @@ function Backup-File {
             if (Test-Path -LiteralPath $tmp) {
                 Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
             }
-            Write-Log -Message 'Exclude patterns require tar.exe (Windows 10 1803+)' -LogLevel 'ERROR'
+            Write-PBLog -Message 'Exclude patterns require tar.exe (Windows 10 1803+)' -LogLevel 'ERROR'
             return 1
         }
         try {
@@ -895,7 +895,7 @@ function Backup-File {
         if (Test-Path -LiteralPath $tmp) {
             Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
         }
-        Write-Log -Message 'Failed to create backup archive' -LogLevel 'ERROR'
+        Write-PBLog -Message 'Failed to create backup archive' -LogLevel 'ERROR'
         return 1
     }
 
@@ -905,7 +905,7 @@ function Backup-File {
         if (Test-Path -LiteralPath $tmp) {
             Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
         }
-        Write-Log -Message "Failed to move archive into place: $target" -LogLevel 'ERROR'
+        Write-PBLog -Message "Failed to move archive into place: $target" -LogLevel 'ERROR'
         return 1
     }
 
@@ -917,7 +917,7 @@ function Backup-File {
         $encoding = New-Object System.Text.UTF8Encoding($false)
         [System.IO.File]::WriteAllText($checksumFile, $line, $encoding)
     } catch {
-        Write-Log -Message 'Warning: could not write checksum file' -LogLevel 'WARNING'
+        Write-PBLog -Message 'Warning: could not write checksum file' -LogLevel 'WARNING'
         $checksumFile = ''
     }
 
@@ -945,11 +945,11 @@ function Backup-File {
             checksum_file = $checksumFile
         })
     } else {
-        Write-Log -Message "Backup created successfully: $target" -LogLevel 'SUCCESS'
+        Write-PBLog -Message "Backup created successfully: $target" -LogLevel 'SUCCESS'
         if ($checksumFile) {
-            Write-Log -Message "Checksum saved: $checksumFile" -LogLevel 'SUCCESS'
+            Write-PBLog -Message "Checksum saved: $checksumFile" -LogLevel 'SUCCESS'
         }
-        Write-Log -Message "Backup size: $sizeBytes bytes" -LogLevel 'INFO'
+        Write-PBLog -Message "Backup size: $sizeBytes bytes" -LogLevel 'INFO'
     }
     return 0
 }
@@ -968,22 +968,22 @@ function Get-IPInfo {
     param ([string]$IPAddress)
 
     if ([string]::IsNullOrWhiteSpace($IPAddress)) {
-        Write-Log -Message 'IP address cannot be empty' -LogLevel 'ERROR'
+        Write-PBLog -Message 'IP address cannot be empty' -LogLevel 'ERROR'
         return 1
     }
     if (-not (Test-IPAddress -Address $IPAddress)) {
-        Write-Log -Message "Invalid IP address: $IPAddress" -LogLevel 'ERROR'
+        Write-PBLog -Message "Invalid IP address: $IPAddress" -LogLevel 'ERROR'
         return 1
     }
 
-    Write-Log -Message "Looking up IP information for $IPAddress..." -LogLevel 'INFO'
+    Write-PBLog -Message "Looking up IP information for $IPAddress..." -LogLevel 'INFO'
 
     $response = $null
     try {
         $url = Get-IPInfoUrl -IPAddress $IPAddress
         $response = Invoke-RestMethod -Uri $url -TimeoutSec 10 -ErrorAction Stop
     } catch {
-        Write-Log -Message "Failed to retrieve location for IP: $IPAddress ($($_.Exception.Message))" -LogLevel 'ERROR'
+        Write-PBLog -Message "Failed to retrieve location for IP: $IPAddress ($($_.Exception.Message))" -LogLevel 'ERROR'
         return 1
     }
 
@@ -993,9 +993,9 @@ function Get-IPInfo {
             $apiMessage = [string]$response.message
         }
         if ($apiMessage) {
-            Write-Log -Message "Failed to retrieve location for IP ${IPAddress}: $apiMessage" -LogLevel 'ERROR'
+            Write-PBLog -Message "Failed to retrieve location for IP ${IPAddress}: $apiMessage" -LogLevel 'ERROR'
         } else {
-            Write-Log -Message "Failed to retrieve location for IP: $IPAddress" -LogLevel 'ERROR'
+            Write-PBLog -Message "Failed to retrieve location for IP: $IPAddress" -LogLevel 'ERROR'
         }
         return 1
     }
@@ -1020,12 +1020,12 @@ function Get-IPInfo {
     if ($script:JsonMode) {
         Write-PBJson -Data $result
     } else {
-        Write-Log -Message "IP: $($result.ip)" -LogLevel 'SUCCESS'
-        Write-Log -Message "Status: $($result.status)" -LogLevel 'SUCCESS'
-        Write-Log -Message ("Location: {0}, {1}, {2}" -f $result.city, $result.region, $result.country) -LogLevel 'SUCCESS'
-        Write-Log -Message "ISP: $($result.isp)" -LogLevel 'SUCCESS'
-        Write-Log -Message "Organisation: $($result.org)" -LogLevel 'SUCCESS'
-        Write-Log -Message "Longitude and Latitude: $($result.lon), $($result.lat)" -LogLevel 'SUCCESS'
+        Write-PBLog -Message "IP: $($result.ip)" -LogLevel 'SUCCESS'
+        Write-PBLog -Message "Status: $($result.status)" -LogLevel 'SUCCESS'
+        Write-PBLog -Message ("Location: {0}, {1}, {2}" -f $result.city, $result.region, $result.country) -LogLevel 'SUCCESS'
+        Write-PBLog -Message "ISP: $($result.isp)" -LogLevel 'SUCCESS'
+        Write-PBLog -Message "Organisation: $($result.org)" -LogLevel 'SUCCESS'
+        Write-PBLog -Message "Longitude and Latitude: $($result.lon), $($result.lat)" -LogLevel 'SUCCESS'
     }
     return 0
 }
@@ -1087,7 +1087,7 @@ function Get-NetworkStat {
     }
 
     if ($items.Count -eq 0) {
-        Write-Log -Message 'No active network interfaces found' -LogLevel 'ERROR'
+        Write-PBLog -Message 'No active network interfaces found' -LogLevel 'ERROR'
         return 1
     }
 
@@ -1095,7 +1095,7 @@ function Get-NetworkStat {
         Write-PBJson -Data @($items)
     } else {
         foreach ($item in $items) {
-            Write-Log -Message ("Interface: {0} - RX: {1} MB, TX: {2} MB" -f $item.interface, $item.rx_mb, $item.tx_mb) -LogLevel 'SUCCESS'
+            Write-PBLog -Message ("Interface: {0} - RX: {1} MB, TX: {2} MB" -f $item.interface, $item.rx_mb, $item.tx_mb) -LogLevel 'SUCCESS'
         }
     }
     return 0
@@ -1113,29 +1113,29 @@ function Protect-Pdf {
     )
 
     if ([string]::IsNullOrWhiteSpace($FilePath)) {
-        Write-Log -Message 'PDF file path cannot be empty' -LogLevel 'ERROR'
+        Write-PBLog -Message 'PDF file path cannot be empty' -LogLevel 'ERROR'
         return 1
     }
     if (-not (Test-Path -LiteralPath $FilePath)) {
-        Write-Log -Message "PDF file not found: $FilePath" -LogLevel 'ERROR'
+        Write-PBLog -Message "PDF file not found: $FilePath" -LogLevel 'ERROR'
         return 1
     }
     if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
-        Write-Log -Message "Not a regular file: $FilePath" -LogLevel 'ERROR'
+        Write-PBLog -Message "Not a regular file: $FilePath" -LogLevel 'ERROR'
         return 1
     }
     if ($FilePath -notmatch '(?i)\.pdf$') {
-        Write-Log -Message "File must have a .pdf extension: $FilePath" -LogLevel 'ERROR'
+        Write-PBLog -Message "File must have a .pdf extension: $FilePath" -LogLevel 'ERROR'
         return 1
     }
     $qpdf = Get-Command -Name 'qpdf' -ErrorAction SilentlyContinue
     if (-not $qpdf) {
-        Write-Log -Message 'qpdf not found. Install qpdf to protect PDFs: choco install qpdf' -LogLevel 'ERROR'
+        Write-PBLog -Message 'qpdf not found. Install qpdf to protect PDFs: choco install qpdf' -LogLevel 'ERROR'
         return 1
     }
 
     if ($null -eq $Password -or $Password.Length -eq 0) {
-        Write-Log -Message 'Password cannot be empty' -LogLevel 'ERROR'
+        Write-PBLog -Message 'Password cannot be empty' -LogLevel 'ERROR'
         return 1
     }
 
@@ -1149,12 +1149,12 @@ function Protect-Pdf {
                 return 1
             }
             if ($answer -notmatch '^(?i)y(es)?$') {
-                Write-Log -Message 'Cancelled.' -LogLevel 'INFO'
+                Write-PBLog -Message 'Cancelled.' -LogLevel 'INFO'
                 return 1
             }
         }
 
-        Write-Log -Message 'Note: qpdf receives the password as a command-line argument; it may be visible in the process list.' -LogLevel 'WARNING'
+        Write-PBLog -Message 'Note: qpdf receives the password as a command-line argument; it may be visible in the process list.' -LogLevel 'WARNING'
         $exitCode = 0
         try {
             & $qpdf.Source --encrypt $plainSecret $plainSecret 256 -- $FilePath $outputFile 2>$null | Out-Null
@@ -1173,11 +1173,11 @@ function Protect-Pdf {
                     status = 'protected'
                 })
             } else {
-                Write-Log -Message "PDF protected successfully: $outputFile" -LogLevel 'SUCCESS'
+                Write-PBLog -Message "PDF protected successfully: $outputFile" -LogLevel 'SUCCESS'
             }
             return 0
         }
-        Write-Log -Message "Failed to protect PDF (qpdf exit code $exitCode)" -LogLevel 'ERROR'
+        Write-PBLog -Message "Failed to protect PDF (qpdf exit code $exitCode)" -LogLevel 'ERROR'
         return 1
     } finally {
         $plainSecret = $null
@@ -1208,7 +1208,7 @@ function Show-Menu {
 
 function Start-InteractiveMenu {
     Initialize-Runtime
-    Write-Log -Message 'PowerBash Utility Script started on Windows' -LogLevel 'SUCCESS'
+    Write-PBLog -Message 'PowerBash Utility Script started on Windows' -LogLevel 'SUCCESS'
 
     while ($true) {
         Show-Menu
@@ -1239,7 +1239,7 @@ function Start-InteractiveMenu {
                 $p1 = ConvertFrom-SecureValue -SecureValue $password
                 $p2 = ConvertFrom-SecureValue -SecureValue $confirm
                 if ($p1 -ne $p2) {
-                    Write-Log -Message 'Passwords do not match' -LogLevel 'ERROR'
+                    Write-PBLog -Message 'Passwords do not match' -LogLevel 'ERROR'
                 } else {
                     $secure = ConvertTo-Secret -Text $p1
                     $p1 = $null
@@ -1266,12 +1266,12 @@ function Start-InteractiveMenu {
                 $null = Backup-File -SourcePath $sourcePath -DestinationPath $destPath
             }
             '9' {
-                Write-Log -Message 'Exiting script...' -LogLevel 'INFO'
+                Write-PBLog -Message 'Exiting script...' -LogLevel 'INFO'
                 Write-Ui -Text 'Goodbye!' -Color Cyan
                 return 0
             }
             default {
-                Write-Log -Message 'Invalid choice. Please select 1-9.' -LogLevel 'ERROR'
+                Write-PBLog -Message 'Invalid choice. Please select 1-9.' -LogLevel 'ERROR'
             }
         }
 
@@ -1365,7 +1365,7 @@ function Invoke-PBCli {
             }
             '--algorithm' {
                 if ($i + 1 -ge $argumentList.Count) {
-                    Write-Log -Message '--algorithm requires a value' -LogLevel 'ERROR'
+                    Write-PBLog -Message '--algorithm requires a value' -LogLevel 'ERROR'
                     return 2
                 }
                 $algorithm = [string]$argumentList[$i + 1]
@@ -1373,7 +1373,7 @@ function Invoke-PBCli {
             }
             '--algo' {
                 if ($i + 1 -ge $argumentList.Count) {
-                    Write-Log -Message '--algo requires a value' -LogLevel 'ERROR'
+                    Write-PBLog -Message '--algo requires a value' -LogLevel 'ERROR'
                     return 2
                 }
                 $algorithm = [string]$argumentList[$i + 1]
@@ -1381,7 +1381,7 @@ function Invoke-PBCli {
             }
             '--check' {
                 if ($i + 1 -ge $argumentList.Count) {
-                    Write-Log -Message '--check requires a hash value' -LogLevel 'ERROR'
+                    Write-PBLog -Message '--check requires a hash value' -LogLevel 'ERROR'
                     return 2
                 }
                 $expectedHash = [string]$argumentList[$i + 1]
@@ -1389,12 +1389,12 @@ function Invoke-PBCli {
             }
             '--keep' {
                 if ($i + 1 -ge $argumentList.Count) {
-                    Write-Log -Message '--keep requires a non-negative integer' -LogLevel 'ERROR'
+                    Write-PBLog -Message '--keep requires a non-negative integer' -LogLevel 'ERROR'
                     return 2
                 }
                 $keepValue = 0
                 if (-not [int]::TryParse([string]$argumentList[$i + 1], [ref]$keepValue) -or $keepValue -lt 0) {
-                    Write-Log -Message '--keep requires a non-negative integer' -LogLevel 'ERROR'
+                    Write-PBLog -Message '--keep requires a non-negative integer' -LogLevel 'ERROR'
                     return 2
                 }
                 $script:KeepBackups = $keepValue
@@ -1402,7 +1402,7 @@ function Invoke-PBCli {
             }
             '--exclude' {
                 if ($i + 1 -ge $argumentList.Count) {
-                    Write-Log -Message '--exclude requires a pattern' -LogLevel 'ERROR'
+                    Write-PBLog -Message '--exclude requires a pattern' -LogLevel 'ERROR'
                     return 2
                 }
                 $excludePatterns.Add([string]$argumentList[$i + 1])
@@ -1410,12 +1410,12 @@ function Invoke-PBCli {
             }
             '--interval' {
                 if ($i + 1 -ge $argumentList.Count) {
-                    Write-Log -Message '--interval requires a number' -LogLevel 'ERROR'
+                    Write-PBLog -Message '--interval requires a number' -LogLevel 'ERROR'
                     return 2
                 }
                 $interval = 0.0
                 if (-not [double]::TryParse([string]$argumentList[$i + 1], [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$interval) -or $interval -le 0) {
-                    Write-Log -Message '--interval requires a positive number' -LogLevel 'ERROR'
+                    Write-PBLog -Message '--interval requires a positive number' -LogLevel 'ERROR'
                     return 2
                 }
                 $script:SampleInterval = $interval
@@ -1423,7 +1423,7 @@ function Invoke-PBCli {
             }
             default {
                 if ($arg -like '-*' -and -not $endOfOptions) {
-                    Write-Log -Message "Unknown option: $arg" -LogLevel 'ERROR'
+                    Write-PBLog -Message "Unknown option: $arg" -LogLevel 'ERROR'
                     Show-PBUsage
                     return 2
                 }
@@ -1437,7 +1437,7 @@ function Invoke-PBCli {
         if ($argumentList.Count -eq 0) {
             return (Start-InteractiveMenu)
         }
-        Write-Log -Message 'No command specified' -LogLevel 'ERROR'
+        Write-PBLog -Message 'No command specified' -LogLevel 'ERROR'
         Show-PBUsage
         return 2
     }
@@ -1490,7 +1490,7 @@ function Invoke-PBCli {
             if ($script:PasswordStdin) {
                 $line = [Console]::In.ReadLine()
                 if ($null -eq $line -or $line.Length -eq 0) {
-                    Write-Log -Message 'Password cannot be empty' -LogLevel 'ERROR'
+                    Write-PBLog -Message 'Password cannot be empty' -LogLevel 'ERROR'
                     return 1
                 }
                 $secure = ConvertTo-Secret -Text $line
@@ -1502,7 +1502,7 @@ function Invoke-PBCli {
                 $p1 = ConvertFrom-SecureValue -SecureValue $password
                 $p2 = ConvertFrom-SecureValue -SecureValue $confirm
                 if ($p1 -ne $p2) {
-                    Write-Log -Message 'Passwords do not match' -LogLevel 'ERROR'
+                    Write-PBLog -Message 'Passwords do not match' -LogLevel 'ERROR'
                     $rc = 1
                 } else {
                     $secure = ConvertTo-Secret -Text $p1
@@ -1517,7 +1517,7 @@ function Invoke-PBCli {
             $rc = 0
         }
         default {
-            Write-Log -Message "Unknown command: $command" -LogLevel 'ERROR'
+            Write-PBLog -Message "Unknown command: $command" -LogLevel 'ERROR'
             Show-PBUsage
             $rc = 2
         }

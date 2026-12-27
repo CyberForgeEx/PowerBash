@@ -227,7 +227,7 @@ function Test-WriteLogFormatAndFile {
     $logFile = Join-Path $WorkDir 'format.log'
     $script:LogFile = $logFile
     $script:JsonMode = $false
-    $null = Invoke-Captured { Write-Log -Message 'hello unit test' -LogLevel 'SUCCESS' }
+    $null = Invoke-Captured { Write-PBLog -Message 'hello unit test' -LogLevel 'SUCCESS' }
     $content = Get-Content -LiteralPath $logFile -ErrorAction SilentlyContinue
     Assert-True ($null -ne $content) 'log file created'
     if ($content) {
@@ -240,7 +240,7 @@ function Test-WriteLogFormatAndFile {
 function Test-WriteLogJsonGoesToStderr {
     $script:LogFile = Join-Path $WorkDir 'jsonmode.log'
     $script:JsonMode = $true
-    $cap = Invoke-Captured { Write-Log -Message 'json mode message' -LogLevel 'INFO' }
+    $cap = Invoke-Captured { Write-PBLog -Message 'json mode message' -LogLevel 'INFO' }
     $script:JsonMode = $false
     $script:LogFile = $null
     Assert-Equal '' $cap.Out.Trim() 'stdout stays empty in JSON mode'
