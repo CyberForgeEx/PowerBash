@@ -655,6 +655,17 @@ test_kill_process_cancel_and_force() {
     PB_YES=0
     local out="" rc=0
     out=$(echo "n" | kill_process pbkilltest 2>&1) || rc=$?
+    if [[ "$out" != *Cancelled* ]]; then
+        printf 'DEBUG kill output: [%s]\n' "$out" >&2
+        printf 'DEBUG bg=%s alive=%s\n' "$bg" "$(
+            if kill -0 "$bg" 2>/dev/null; then echo yes; else echo no; fi
+        )" >&2
+        if command -v pgrep >/dev/null 2>&1; then
+            printf 'DEBUG pgrep exact: [%s]\n' "$(pgrep -x -- pbkilltest 2>&1)" >&2
+        fi
+        ps -eo pid,comm 2>/dev/null | grep -i pbkill | head -n 5 >&2 || true
+        ls -l "$dir" >&2 || true
+    fi
     assert_rc 1 "$rc" "cancel rc"
     assert_contains "$out" "Cancelled" "cancel message"
     if kill -0 "$bg" 2>/dev/null; then pass; else fail "process died on cancel"; fi
